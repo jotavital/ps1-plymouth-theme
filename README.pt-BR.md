@@ -1,6 +1,6 @@
 [English](README.md) · **Português (BR)**
 
-# ps1-plymouth-theme
+# PS1 Plymouth Theme
 
 Um tema leve e em alta nitidez da intro clássica do **PlayStation 1 (PSX)** para **Plymouth**, construído com uma arquitetura híbrida que combina **transições nativas a 50 FPS** com **sprites PNG recortados em resolução 1080p nativa**.
 
