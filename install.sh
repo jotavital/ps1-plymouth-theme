@@ -12,9 +12,12 @@ MIN_BOOT_FREE_MB=100
 
 SPEED_MODE="classic"
 VARIANT="classic"
+EXPLICIT_SPEED="false"
+EXPLICIT_VARIANT="false"
 DRY_RUN="false"
 UNINSTALL="false"
 PREVIEW_SECONDS=""
+PREVIEW_MODE="boot"
 
 # Setup ANSI colors (respect TTY and NO_COLOR)
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
@@ -77,17 +80,21 @@ usage() {
     sudo ./install.sh [options]
 
   ${BOLD}Options:${RESET}
-    ${CYAN}--speed MODE${RESET}      Animation pacing: classic, fast ${DIM}(default: classic)${RESET}
-    ${CYAN}--variant MODE${RESET}    Black screen text: classic, clean ${DIM}(default: classic)${RESET}
-    ${CYAN}--dry-run${RESET}         Simulate checks and actions without modifying the system
-    ${CYAN}--preview [SEC]${RESET}   Show live preview via plymouth-x11 ${DIM}(default: 10s)${RESET}
-    ${CYAN}--uninstall${RESET}       Remove ps1 theme and restore previous Plymouth theme
-    ${CYAN}-h, --help${RESET}        Show this help message
+    ${CYAN}--speed MODE${RESET}          Animation pacing: classic, fast ${DIM}(default: classic)${RESET}
+    ${CYAN}--variant MODE${RESET}        Black screen text: classic, clean ${DIM}(default: classic)${RESET}
+    ${CYAN}--dry-run${RESET}             Simulate checks and actions without modifying the system
+    ${CYAN}--preview [SEC]${RESET}       Show live preview via plymouth-x11 ${DIM}(default: 10s)${RESET}
+    ${CYAN}--preview-mode MODE${RESET}   Preview mode: boot, shutdown ${DIM}(default: boot)${RESET}
+    ${CYAN}--uninstall${RESET}           Remove ps1 theme and restore previous Plymouth theme
+    ${CYAN}-h, --help${RESET}            Show this help message
 
   ${BOLD}Examples:${RESET}
     ./install.sh --dry-run
     sudo ./install.sh
     sudo ./install.sh --speed fast --variant clean
+    sudo ./install.sh --preview 12
+    sudo ./install.sh --speed fast --variant clean --preview 8
+    sudo ./install.sh --preview 5 --preview-mode shutdown
     sudo ./install.sh --uninstall
 
 EOF
@@ -101,6 +108,7 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             SPEED_MODE="$2"
+            EXPLICIT_SPEED="true"
             shift 2
             ;;
         --variant)
@@ -109,6 +117,7 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             VARIANT="$2"
+            EXPLICIT_VARIANT="true"
             shift 2
             ;;
         --dry-run)
@@ -123,6 +132,14 @@ while [[ $# -gt 0 ]]; do
                 PREVIEW_SECONDS="10"
                 shift
             fi
+            ;;
+        --preview-mode)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --preview-mode"
+                exit 1
+            fi
+            PREVIEW_MODE="$2"
+            shift 2
             ;;
         --uninstall)
             UNINSTALL="true"
@@ -147,6 +164,16 @@ fi
 
 if [[ "${VARIANT}" != "classic" && "${VARIANT}" != "clean" ]]; then
     err "Invalid --variant value '${VARIANT}'. Use 'classic' or 'clean'."
+    exit 1
+fi
+
+if [[ "${PREVIEW_MODE}" != "boot" && "${PREVIEW_MODE}" != "shutdown" ]]; then
+    err "Invalid --preview-mode value '${PREVIEW_MODE}'. Use 'boot' or 'shutdown'."
+    exit 1
+fi
+
+if [[ "${UNINSTALL}" == "true" && -n "${PREVIEW_SECONDS}" ]]; then
+    err "Cannot combine --uninstall and --preview."
     exit 1
 fi
 
@@ -300,6 +327,10 @@ get_boot_free_mb() {
 
     avail="$(df -B1M --output=avail "${target}" 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)"
 
+    if [[ ! "${avail}" =~ ^[0-9]+$ ]]; then
+        avail="$(df -Pk "${target}" 2>/dev/null | awk 'NR==2 {print int($(NF-2)/1024)}' || true)"
+    fi
+
     if [[ "${avail}" =~ ^[0-9]+$ ]]; then
         printf "%s" "${avail}"
     else
@@ -378,33 +409,246 @@ update_plymouth_conf() {
     fi
 }
 
+ensure_x11_display() {
+    if [[ -n "${DISPLAY:-}" && -n "${XAUTHORITY:-}" ]]; then
+        return 0
+    fi
+
+    if [[ -z "${SUDO_USER:-}" || "${SUDO_USER}" == "root" ]]; then
+        return 0
+    fi
+
+    local sudo_uid=""
+    sudo_uid="$(id -u "${SUDO_USER}" 2>/dev/null || true)"
+
+    if [[ -n "${sudo_uid}" && -d "/run/user/${sudo_uid}" ]]; then
+        local user_env=""
+        user_env="$(su -s /bin/sh "${SUDO_USER}" -c "XDG_RUNTIME_DIR=/run/user/${sudo_uid} systemctl --user show-environment" 2>/dev/null || true)"
+
+        if [[ -z "${DISPLAY:-}" && -n "${user_env}" ]]; then
+            local found_display=""
+            found_display="$(printf "%s\n" "${user_env}" | sed -n 's/^DISPLAY=//p' | head -n 1)"
+
+            if [[ -n "${found_display}" ]]; then
+                export DISPLAY="${found_display}"
+            fi
+        fi
+
+        if [[ -z "${XAUTHORITY:-}" && -n "${user_env}" ]]; then
+            local found_xauth=""
+            found_xauth="$(printf "%s\n" "${user_env}" | sed -n 's/^XAUTHORITY=//p' | head -n 1)"
+
+            if [[ -n "${found_xauth}" && -r "${found_xauth}" ]]; then
+                export XAUTHORITY="${found_xauth}"
+            fi
+        fi
+
+        if [[ -z "${XAUTHORITY:-}" ]]; then
+            local candidate_auth=""
+            candidate_auth="$(find "/run/user/${sudo_uid}" -maxdepth 1 \( -name ".mutter-Xwaylandauth.*" -o -name "xauth_*" \) -type f 2>/dev/null | head -n 1 || true)"
+
+            if [[ -n "${candidate_auth}" ]]; then
+                export XAUTHORITY="${candidate_auth}"
+            fi
+        fi
+    fi
+
+    if [[ -z "${XAUTHORITY:-}" ]]; then
+        local sudo_home=""
+        sudo_home="$(getent passwd "${SUDO_USER}" 2>/dev/null | cut -d: -f6 || true)"
+
+        if [[ -n "${sudo_home}" && -r "${sudo_home}/.Xauthority" ]]; then
+            export XAUTHORITY="${sudo_home}/.Xauthority"
+        fi
+    fi
+
+    if [[ -z "${DISPLAY:-}" ]]; then
+        if [[ -S /tmp/.X11-unix/X0 ]]; then
+            export DISPLAY=":0"
+        elif [[ -S /tmp/.X11-unix/X1 ]]; then
+            export DISPLAY=":1"
+        fi
+    fi
+}
+
+find_x11_renderer() {
+    local plugin_dir=""
+
+    if command -v plymouth >/dev/null 2>&1; then
+        plugin_dir="$(plymouth --get-splash-plugin-path 2>/dev/null || true)"
+        plugin_dir="${plugin_dir%/}"
+
+        if [[ -n "${plugin_dir}" && -f "${plugin_dir}/renderers/x11.so" ]]; then
+            printf "%s" "${plugin_dir}/renderers/x11.so"
+            return 0
+        fi
+    fi
+
+    if command -v dpkg >/dev/null 2>&1 && dpkg -s plymouth-x11 >/dev/null 2>&1; then
+        printf "plymouth-x11"
+        return 0
+    fi
+
+    local found=""
+    found="$(find /usr/lib* /lib* -name "x11.so" -path "*plymouth*" 2>/dev/null | head -n 1 || true)"
+
+    if [[ -n "${found}" ]]; then
+        printf "%s" "${found}"
+        return 0
+    fi
+
+    return 1
+}
+
 run_preview() {
     local seconds="$1"
-    step "Preview" "Running Plymouth splash preview (${seconds}s)"
+    local debug_log=""
+    local script_file="${THEME_DEST_DIR}/${THEME_NAME}.script"
+    local script_backup=""
+
+    cleanup_preview() {
+        plymouth --quit >/dev/null 2>&1 || true
+
+        if [[ -n "${script_backup}" && -f "${script_backup}" ]]; then
+            cp -f "${script_backup}" "${script_file}"
+            rm -f "${script_backup}"
+            script_backup=""
+        fi
+
+        if [[ -n "${debug_log}" && -f "${debug_log}" ]]; then
+            rm -f "${debug_log}"
+            debug_log=""
+        fi
+    }
+
+    step "Preview" "Running Plymouth splash preview (${seconds}s, mode=${PREVIEW_MODE})"
 
     if [[ "${DRY_RUN}" == "true" ]]; then
-        info "[dry-run] Would run plymouthd + plymouth --show-splash for ${seconds}s"
+        if [[ "${EXPLICIT_SPEED}" == "true" ]]; then
+            info "[dry-run] Would temporarily apply SPEED_MODE=\"${SPEED_MODE}\" to ${script_file} and restore afterwards"
+        fi
+
+        if [[ "${EXPLICIT_VARIANT}" == "true" ]]; then
+            info "[dry-run] Would temporarily apply SHOW_LICENSE=${SHOW_LICENSE} to ${script_file} and restore afterwards"
+        fi
+
+        info "[dry-run] Would run plymouthd --mode=${PREVIEW_MODE} --no-boot-log and plymouth --show-splash for ${seconds}s"
         return 0
     fi
 
-    if ! dpkg -s plymouth-x11 >/dev/null 2>&1 && ! find /usr/lib* /lib* -name "x11.so" -path "*plymouth*" 2>/dev/null | grep -q .; then
+    if ! find_x11_renderer >/dev/null 2>&1; then
         warn "plymouth-x11 renderer not found; graphical window preview may not display."
         info "Install 'plymouth-x11' (Debian/Ubuntu/Zorin) or 'plymouth-x11-renderer' (Arch/Fedora) to preview in a window."
-        return 0
+        return 1
     fi
 
-    plymouthd --tty=/dev/null
-    plymouth --show-splash
+    ensure_x11_display
+
+    if [[ -z "${DISPLAY:-}" ]]; then
+        warn "Could not detect DISPLAY for X11/XWayland preview."
+        info "Try running: sudo DISPLAY=\$DISPLAY XAUTHORITY=\$XAUTHORITY ./install.sh --preview ${seconds}"
+        return 1
+    fi
+
+    info "Using DISPLAY=${DISPLAY}${XAUTHORITY:+ (XAUTHORITY=${XAUTHORITY})}"
+
+    plymouth --quit >/dev/null 2>&1 || true
+    debug_log="$(mktemp /tmp/ps1-plymouth-preview.XXXXXX.log)"
+    trap 'cleanup_preview' EXIT INT TERM
+
+    if [[ "${EXPLICIT_SPEED}" == "true" || "${EXPLICIT_VARIANT}" == "true" ]]; then
+        script_backup="$(mktemp)"
+        cp -f "${script_file}" "${script_backup}"
+
+        if [[ "${EXPLICIT_SPEED}" == "true" ]]; then
+            sed -i -E "s|^SPEED_MODE[[:space:]]*=.*|SPEED_MODE = \"${SPEED_MODE}\";|" "${script_file}"
+        fi
+
+        if [[ "${EXPLICIT_VARIANT}" == "true" ]]; then
+            sed -i -E "s|^SHOW_LICENSE[[:space:]]*=.*|SHOW_LICENSE = ${SHOW_LICENSE};|" "${script_file}"
+        fi
+
+        info "Temporarily applying preview overrides (will restore automatically after preview)."
+    fi
+
+    if ! plymouthd --mode="${PREVIEW_MODE}" --no-boot-log --debug --debug-file="${debug_log}"; then
+        err "Failed to start plymouthd."
+
+        if [[ -s "${debug_log}" ]]; then
+            tail -n 20 "${debug_log}" >&2
+        fi
+
+        cleanup_preview
+        trap - EXIT INT TERM
+        return 1
+    fi
+
+    local ready="false"
+    local attempt=0
+
+    while [[ ${attempt} -lt 20 ]]; do
+        if plymouth --ping >/dev/null 2>&1; then
+            ready="true"
+            break
+        fi
+        sleep 0.1
+        attempt=$((attempt + 1))
+    done
+
+    if [[ "${ready}" != "true" ]]; then
+        err "plymouthd did not stay running or accept connections."
+
+        if [[ -s "${debug_log}" ]]; then
+            tail -n 20 "${debug_log}" >&2
+        fi
+
+        cleanup_preview
+        trap - EXIT INT TERM
+        return 1
+    fi
+
+    if ! plymouth --show-splash; then
+        err "plymouth --show-splash failed."
+
+        if [[ -s "${debug_log}" ]]; then
+            tail -n 20 "${debug_log}" >&2
+        fi
+
+        cleanup_preview
+        trap - EXIT INT TERM
+        return 1
+    fi
 
     local i=0
+
     while [[ ${i} -lt ${seconds} ]]; do
         sleep 1
-        plymouth --update="preview-${i}"
+
+        if [[ "${PREVIEW_MODE}" == "boot" ]]; then
+            plymouth --update="preview-${i}" >/dev/null 2>&1 || true
+        fi
+
         i=$((i + 1))
     done
 
-    plymouth --quit
+    cleanup_preview
+    trap - EXIT INT TERM
     ok "Preview finished."
+
+    if [[ "${EXPLICIT_SPEED}" == "true" || "${EXPLICIT_VARIANT}" == "true" ]]; then
+        local apply_cmd="sudo ./install.sh"
+
+        if [[ "${EXPLICIT_SPEED}" == "true" ]]; then
+            apply_cmd="${apply_cmd} --speed ${SPEED_MODE}"
+        fi
+
+        if [[ "${EXPLICIT_VARIANT}" == "true" ]]; then
+            apply_cmd="${apply_cmd} --variant ${VARIANT}"
+        fi
+
+        info "Preview only — no permanent changes were made. To apply permanently, run:"
+        info "${apply_cmd}"
+    fi
 }
 
 do_uninstall() {
@@ -503,7 +747,11 @@ do_uninstall() {
         fi
     fi
 
-    printf "\n  ${GREEN}✓ Uninstall complete.${RESET}\n\n"
+    if [[ "${DRY_RUN}" == "true" ]]; then
+        printf "\n  ${CYAN}Dry run complete. No system files were modified.${RESET}\n\n"
+    else
+        printf "\n  ${GREEN}✓ Uninstall complete.${RESET}\n\n"
+    fi
 }
 
 main() {
@@ -522,6 +770,34 @@ main() {
         kv "Method" "${METHOD}"
         kv "Active theme" "${CURRENT_THEME}"
         do_uninstall
+        exit 0
+    fi
+
+    if [[ -n "${PREVIEW_SECONDS}" ]]; then
+        kv "OS" "${OS_NAME}"
+        kv "Active theme" "${CURRENT_THEME}"
+
+        if [[ "${EXPLICIT_SPEED}" == "true" ]]; then
+            kv "Preview speed" "${SPEED_MODE}"
+        fi
+
+        if [[ "${EXPLICIT_VARIANT}" == "true" ]]; then
+            kv "Preview variant" "${VARIANT}"
+        fi
+
+        if [[ "${DRY_RUN}" != "true" ]]; then
+            if [[ ! -f "${THEME_DEST_DIR}/${THEME_NAME}.plymouth" || ( "${CURRENT_THEME}" != *"/${THEME_NAME}.plymouth" && "${CURRENT_THEME}" != "${THEME_NAME}" ) ]]; then
+                err "Theme '${THEME_NAME}' is not currently installed/active. Install it first with: sudo ./install.sh"
+                exit 1
+            fi
+        fi
+
+        run_preview "${PREVIEW_SECONDS}"
+
+        if [[ "${DRY_RUN}" == "true" ]]; then
+            printf "\n  ${CYAN}Dry run complete. No system files were modified.${RESET}\n\n"
+        fi
+
         exit 0
     fi
 
@@ -645,10 +921,6 @@ main() {
     fi
 
     step "4/4" "Done"
-
-    if [[ -n "${PREVIEW_SECONDS}" ]]; then
-        run_preview "${PREVIEW_SECONDS}"
-    fi
 
     if [[ "${DRY_RUN}" == "true" ]]; then
         printf "\n  ${CYAN}Dry run complete. No system files were modified.${RESET}\n\n"

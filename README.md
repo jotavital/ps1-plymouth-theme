@@ -46,7 +46,8 @@ Want to simulate everything safely before using `sudo`?
 | `--speed classic\|fast` | `classic` | `classic` (~9.5s, console-accurate pacing) or `fast` (~5.5s, SSD/NVMe friendly) |
 | `--variant classic\|clean` | `classic` | `classic` shows `PlayStation™` + SCEA license text; `clean` shows logo + `PlayStation™` only |
 | `--dry-run` | — | Run read-only checks and print planned actions without modifying the system |
-| `--preview [SECONDS]` | `10` | Preview the theme in a window if `plymouth-x11` is installed |
+| `--preview [SECONDS]` | `10` | Preview-only mode in a window via `plymouth-x11` (never installs or rebuilds `initramfs`; combines safely with `--speed` and `--variant` temporarily) |
+| `--preview-mode boot\|shutdown` | `boot` | Select whether `--preview` displays the `boot` sequence or the `shutdown` splash |
 | `--uninstall` | — | Remove `ps1` and restore your previously active Plymouth theme |
 | `-h, --help` | — | Show help message |
 
@@ -55,6 +56,15 @@ Examples:
 ```bash
 # Faster pacing for NVMe boots + clean black screen
 sudo ./install.sh --speed fast --variant clean
+
+# Preview the installed theme for 12 seconds (preview-only, no reinstall)
+sudo ./install.sh --preview 12
+
+# Temporarily preview a different preset without changing your installed config
+sudo ./install.sh --speed fast --variant clean --preview 8
+
+# Preview the shutdown splash screen
+sudo ./install.sh --preview 5 --preview-mode shutdown
 
 # Restore your previous Plymouth theme
 sudo ./install.sh --uninstall

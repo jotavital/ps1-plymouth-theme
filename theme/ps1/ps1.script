@@ -141,8 +141,12 @@ ps_word_sprite = make_centered_sprite(ps_word_img, PS_WORD_Y_OFFSET, 21);
 ps_lic_img = load_scaled("ps-license.png");
 ps_lic_sprite = make_centered_sprite(ps_lic_img, PS_LIC_Y_OFFSET, 21);
 
-bullet_img = Image("bullet.png");
-bullet_gap = 8;
+bullet_img = load_scaled("bullet.png");
+bullet_gap = Math.Int(8 * scale + 0.5);
+
+if (bullet_gap < 4) {
+    bullet_gap = 4;
+}
 
 // Smaller PS logo for LUKS password / question / update screens
 luks_logo_scale = 0.72;
@@ -165,18 +169,11 @@ luks_logo_sprite.SetZ(30);
 luks_logo_sprite.SetOpacity(0);
 
 // ------------------------ Progress Bar (Updates) ----------------------
-bar_w = Math.Int(clamp(screen.w * 0.28, 220, 460));
-bar_h = 4;
 bar_y = screen.cy + Math.Int(90 * scale + 0.5);
 
-bar_bg_img = Image.Text(" ", 1, 1, 1);
 bar_bg_sprite = Sprite();
 bar_bg_sprite.SetZ(25);
 bar_bg_sprite.SetOpacity(0);
-
-bar_fg_sprite = Sprite();
-bar_fg_sprite.SetZ(26);
-bar_fg_sprite.SetOpacity(0);
 
 // ----------------------------- State ----------------------------------
 mode = Plymouth.GetMode();
@@ -271,8 +268,8 @@ fun refresh_callback() {
     // Standard boot sequence
     t = state.tick;
 
-    // Phase 1: Black -> White fade
     if (t <= P_WHITE_END) {
+        // Phase 1: Black -> White fade
         v = clamp(t / T_FADE_WHITE, 0.0, 1.0);
         set_bg(v);
 
@@ -284,9 +281,8 @@ fun refresh_callback() {
 
         hide_sce_sprites();
         hide_ps_sprites();
-    }
-    // Phase 2: SCE Diamond morph
-    else if (t <= P_DIAMOND_END) {
+    } else if (t <= P_DIAMOND_END) {
+        // Phase 2: SCE Diamond morph
         state.bg_is_dark = 0;
         set_bg(1.0);
 
@@ -298,9 +294,8 @@ fun refresh_callback() {
         diamond_sprite.SetOpacity(1);
         sony_sprite.SetOpacity(0);
         sce_sub_sprite.SetOpacity(0);
-    }
-    // Phase 3: SONY + COMPUTER ENTERTAINMENT fade-in
-    else if (t <= P_TEXT_IN_END) {
+    } else if (t <= P_TEXT_IN_END) {
+        // Phase 3: SONY + COMPUTER ENTERTAINMENT fade-in
         state.bg_is_dark = 0;
         set_bg(1.0);
 
@@ -309,18 +304,16 @@ fun refresh_callback() {
         diamond_sprite.SetOpacity(1);
         sony_sprite.SetOpacity(op);
         sce_sub_sprite.SetOpacity(op);
-    }
-    // Phase 4: Hold white SCE screen
-    else if (t <= P_SCE_HOLD_END) {
+    } else if (t <= P_SCE_HOLD_END) {
+        // Phase 4: Hold white SCE screen
         state.bg_is_dark = 0;
         set_bg(1.0);
 
         diamond_sprite.SetOpacity(1);
         sony_sprite.SetOpacity(1);
         sce_sub_sprite.SetOpacity(1);
-    }
-    // Phase 5: White -> Black transition
-    else if (t <= P_FADE_BLACK_END) {
+    } else if (t <= P_FADE_BLACK_END) {
+        // Phase 5: White -> Black transition
         p = clamp((t - P_SCE_HOLD_END) / T_FADE_BLACK, 0.0, 1.0);
         bg = 1.0 - p;
         op = clamp(1.0 - p * 1.45, 0.0, 1.0);
@@ -336,9 +329,8 @@ fun refresh_callback() {
         diamond_sprite.SetOpacity(op);
         sony_sprite.SetOpacity(op);
         sce_sub_sprite.SetOpacity(op);
-    }
-    // Phase 6: 3D PlayStation logo fade-in
-    else if (t <= P_PS_LOGO_END) {
+    } else if (t <= P_PS_LOGO_END) {
+        // Phase 6: 3D PlayStation logo fade-in
         state.bg_is_dark = 1;
         set_bg(0.0);
         hide_sce_sprites();
@@ -347,9 +339,8 @@ fun refresh_callback() {
         ps_logo_sprite.SetOpacity(op);
         ps_word_sprite.SetOpacity(0);
         ps_lic_sprite.SetOpacity(0);
-    }
-    // Phase 7: PlayStation wordmark + license fade-in
-    else if (t <= P_PS_TEXT_END) {
+    } else if (t <= P_PS_TEXT_END) {
+        // Phase 7: PlayStation wordmark + license fade-in
         state.bg_is_dark = 1;
         set_bg(0.0);
         hide_sce_sprites();
@@ -363,9 +354,8 @@ fun refresh_callback() {
         } else {
             ps_lic_sprite.SetOpacity(0);
         }
-    }
-    // Phase 8: Hold final PlayStation frame (no loop)
-    else {
+    } else {
+        // Phase 8: Hold final PlayStation frame (no loop)
         state.bg_is_dark = 1;
         set_bg(0.0);
         hide_sce_sprites();

@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import collections
 import json
-import math
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VIDEO_PATH = REPO_ROOT / "src" / "ps1-intro.mp4"

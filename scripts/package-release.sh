@@ -41,6 +41,10 @@ for asset in preview.png preview.gif; do
     fi
 done
 
+find "${STAGE_DIR}" -type d -exec chmod 755 {} +
+find "${STAGE_DIR}" -type f -exec chmod 644 {} +
+chmod 755 "${STAGE_DIR}/install.sh"
+
 tar -czf "${ARCHIVE_PATH}" -C "${TMP_STAGE}" "${STAGE_NAME}"
 
 printf "Created release package: %s (%s)\n" \

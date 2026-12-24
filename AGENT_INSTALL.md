@@ -35,6 +35,9 @@ sudo ./install.sh --speed <classic|fast> --variant <classic|clean>
 ## Step 4 — Verify & Rollback
 
 - Confirm the active theme points to `ps1` (`update-alternatives --query default.plymouth` or `plymouth-set-default-theme`).
+- Optionally preview in a window (preview-only, never rebuilds `initramfs`) if `plymouth-x11` is installed:
+  - Boot sequence: `sudo ./install.sh --preview 12` (supports `--speed`/`--variant` temporarily without persisting)
+  - Shutdown splash: `sudo ./install.sh --preview 5 --preview-mode shutdown`
 - Share the clean rollback command:
 
 ```bash

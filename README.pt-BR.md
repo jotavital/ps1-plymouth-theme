@@ -46,7 +46,8 @@ Para simular todas as verificações sem alterar o sistema:
 | `--speed classic\|fast` | `classic` | `classic` (~9,5s, ritmo fiel ao console) ou `fast` (~5,5s, ideal para SSD/NVMe) |
 | `--variant classic\|clean` | `classic` | `classic` exibe `PlayStation™` + licença SCEA; `clean` exibe apenas logo + `PlayStation™` |
 | `--dry-run` | — | Simula as verificações e exibe as ações planejadas sem usar `sudo` |
-| `--preview [SEG]` | `10` | Executa prévia em janela se o `plymouth-x11` estiver instalado |
+| `--preview [SEG]` | `10` | Somente prévia em janela via `plymouth-x11` (não instala nem reconstrói `initramfs`; pode ser combinado com `--speed` e `--variant` temporariamente) |
+| `--preview-mode boot\|shutdown` | `boot` | Escolhe se `--preview` mostra a sequência de `boot` ou a tela de `shutdown` |
 | `--uninstall` | — | Remove o tema `ps1` e restaura o tema Plymouth anterior |
 | `-h, --help` | — | Exibe a ajuda |
 
@@ -55,6 +56,15 @@ Exemplos:
 ```bash
 # Ritmo mais rápido para NVMe + tela preta minimalista
 sudo ./install.sh --speed fast --variant clean
+
+# Prévia do tema instalado por 12 segundos (não reinstala)
+sudo ./install.sh --preview 12
+
+# Testar temporariamente outra combinação sem alterar a instalação atual
+sudo ./install.sh --speed fast --variant clean --preview 8
+
+# Prévia da tela de desligamento
+sudo ./install.sh --preview 5 --preview-mode shutdown
 
 # Voltar ao tema Plymouth anterior
 sudo ./install.sh --uninstall
