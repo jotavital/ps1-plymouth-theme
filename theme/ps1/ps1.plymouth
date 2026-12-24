@@ -1,0 +1,9 @@
+[Plymouth Theme]
+Name=PlayStation 1 Classic
+Description=Classic PlayStation 1 (PSX) boot animation for Plymouth
+Comment=Created by jotavital
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/ps1
+ScriptFile=/usr/share/plymouth/themes/ps1/ps1.script

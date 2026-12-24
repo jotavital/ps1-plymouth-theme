@@ -1,0 +1,533 @@
+// PlayStation 1 Classic Plymouth Theme
+// Created by jotavital — https://github.com/jotavital/ps1-plymouth-theme
+//
+// Hybrid architecture: native 50 FPS background/opacity fades + compact
+// cropped 1080p-native sprites. Scales uniformly to any screen aspect ratio.
+
+// ------------------------- User Configuration -------------------------
+// Updated automatically by install.sh (--speed / --variant)
+SPEED_MODE = "classic";
+SHOW_LICENSE = 1;
+
+// -------------------------- Layout Constants --------------------------
+REF_W = 1920.0;
+REF_H = 1080.0;
+DIAMOND_FRAMES = 18;
+
+DIAMOND_Y_OFFSET = -6;
+SONY_Y_OFFSET = -321;
+SCE_SUB_Y_OFFSET = 323;
+
+PS_LOGO_Y_OFFSET = -159;
+PS_WORD_Y_OFFSET = 107;
+PS_LIC_Y_OFFSET = 268;
+
+// -------------------------- Timing (50 FPS) ---------------------------
+if (SPEED_MODE == "fast") {
+    T_FADE_WHITE = 30;
+    T_DIAMOND = 40;
+    T_TEXT_IN = 16;
+    T_SCE_HOLD = 75;
+    T_FADE_BLACK = 15;
+    T_PS_LOGO_IN = 22;
+    T_PS_TEXT_IN = 22;
+} else {
+    T_FADE_WHITE = 45;
+    T_DIAMOND = 50;
+    T_TEXT_IN = 18;
+    T_SCE_HOLD = 215;
+    T_FADE_BLACK = 18;
+    T_PS_LOGO_IN = 25;
+    T_PS_TEXT_IN = 25;
+}
+
+P_WHITE_END = T_FADE_WHITE;
+P_DIAMOND_END = P_WHITE_END + T_DIAMOND;
+P_TEXT_IN_END = P_DIAMOND_END + T_TEXT_IN;
+P_SCE_HOLD_END = P_TEXT_IN_END + T_SCE_HOLD;
+P_FADE_BLACK_END = P_SCE_HOLD_END + T_FADE_BLACK;
+P_PS_LOGO_END = P_FADE_BLACK_END + T_PS_LOGO_IN;
+P_PS_TEXT_END = P_PS_LOGO_END + T_PS_TEXT_IN;
+
+T_SHUTDOWN_FADE = 20;
+
+// ----------------------------- Helpers --------------------------------
+fun clamp(value, lo, hi) {
+    if (value < lo) {
+        return lo;
+    }
+
+    if (value > hi) {
+        return hi;
+    }
+
+    return value;
+}
+
+fun pad2(n) {
+    if (n < 10) {
+        return "0" + n;
+    }
+
+    return "" + n;
+}
+
+fun set_bg(v) {
+    c = clamp(v, 0.0, 1.0);
+    Window.SetBackgroundTopColor(c, c, c);
+    Window.SetBackgroundBottomColor(c, c, c);
+}
+
+// -------------------------- Screen Geometry ---------------------------
+screen.x = Window.GetX(0);
+screen.y = Window.GetY(0);
+screen.w = Window.GetWidth(0);
+screen.h = Window.GetHeight(0);
+screen.cx = screen.x + screen.w / 2;
+screen.cy = screen.y + screen.h / 2;
+
+scale_x = screen.w / REF_W;
+scale_y = screen.h / REF_H;
+scale = scale_x;
+
+if (scale_y < scale_x) {
+    scale = scale_y;
+}
+
+fun load_scaled(filename) {
+    raw = Image(filename);
+    new_w = Math.Int(raw.GetWidth() * scale + 0.5);
+    new_h = Math.Int(raw.GetHeight() * scale + 0.5);
+
+    if (new_w < 1) {
+        new_w = 1;
+    }
+
+    if (new_h < 1) {
+        new_h = 1;
+    }
+
+    return raw.Scale(new_w, new_h);
+}
+
+fun make_centered_sprite(img, ref_y_offset, z_index) {
+    spr = Sprite(img);
+    spr.SetX(screen.cx - img.GetWidth() / 2);
+    spr.SetY(screen.cy + Math.Int(ref_y_offset * scale + 0.5) - img.GetHeight() / 2);
+    spr.SetZ(z_index);
+    spr.SetOpacity(0);
+    return spr;
+}
+
+// --------------------------- Preload Assets ---------------------------
+for (i = 0; i < DIAMOND_FRAMES; i++) {
+    diamond_img[i] = load_scaled("diamond-" + pad2(i) + ".png");
+}
+
+diamond_sprite = make_centered_sprite(diamond_img[0], DIAMOND_Y_OFFSET, 10);
+
+sony_img = load_scaled("sony-wordmark.png");
+sony_sprite = make_centered_sprite(sony_img, SONY_Y_OFFSET, 11);
+
+sce_sub_img = load_scaled("sce-subtitle.png");
+sce_sub_sprite = make_centered_sprite(sce_sub_img, SCE_SUB_Y_OFFSET, 11);
+
+ps_logo_img = load_scaled("ps-logo.png");
+ps_logo_sprite = make_centered_sprite(ps_logo_img, PS_LOGO_Y_OFFSET, 20);
+
+ps_word_img = load_scaled("ps-wordmark.png");
+ps_word_sprite = make_centered_sprite(ps_word_img, PS_WORD_Y_OFFSET, 21);
+
+ps_lic_img = load_scaled("ps-license.png");
+ps_lic_sprite = make_centered_sprite(ps_lic_img, PS_LIC_Y_OFFSET, 21);
+
+bullet_img = Image("bullet.png");
+bullet_gap = 8;
+
+// Smaller PS logo for LUKS password / question / update screens
+luks_logo_scale = 0.72;
+luks_logo_w = Math.Int(ps_logo_img.GetWidth() * luks_logo_scale + 0.5);
+luks_logo_h = Math.Int(ps_logo_img.GetHeight() * luks_logo_scale + 0.5);
+
+if (luks_logo_w < 1) {
+    luks_logo_w = 1;
+}
+
+if (luks_logo_h < 1) {
+    luks_logo_h = 1;
+}
+
+luks_logo_img = ps_logo_img.Scale(luks_logo_w, luks_logo_h);
+luks_logo_sprite = Sprite(luks_logo_img);
+luks_logo_sprite.SetX(screen.cx - luks_logo_img.GetWidth() / 2);
+luks_logo_sprite.SetY(screen.y + Math.Int(screen.h * 0.24) - luks_logo_img.GetHeight() / 2);
+luks_logo_sprite.SetZ(30);
+luks_logo_sprite.SetOpacity(0);
+
+// ------------------------ Progress Bar (Updates) ----------------------
+bar_w = Math.Int(clamp(screen.w * 0.28, 220, 460));
+bar_h = 4;
+bar_y = screen.cy + Math.Int(90 * scale + 0.5);
+
+bar_bg_img = Image.Text(" ", 1, 1, 1);
+bar_bg_sprite = Sprite();
+bar_bg_sprite.SetZ(25);
+bar_bg_sprite.SetOpacity(0);
+
+bar_fg_sprite = Sprite();
+bar_fg_sprite.SetZ(26);
+bar_fg_sprite.SetOpacity(0);
+
+// ----------------------------- State ----------------------------------
+mode = Plymouth.GetMode();
+state.status = "play";
+state.tick = 0;
+state.bg_is_dark = 1;
+state.after_prompt = 0;
+
+prompt_sprite = null;
+answer_sprite = null;
+message_sprite = null;
+bullets = null;
+
+fun hide_sce_sprites() {
+    diamond_sprite.SetOpacity(0);
+    sony_sprite.SetOpacity(0);
+    sce_sub_sprite.SetOpacity(0);
+}
+
+fun hide_ps_sprites() {
+    ps_logo_sprite.SetOpacity(0);
+    ps_word_sprite.SetOpacity(0);
+    ps_lic_sprite.SetOpacity(0);
+}
+
+fun hide_prompt_sprites() {
+    prompt_sprite = null;
+    answer_sprite = null;
+    bullets = null;
+    luks_logo_sprite.SetOpacity(0);
+}
+
+// Initial background color
+set_bg(0.0);
+
+// ------------------------- Animation Loop -----------------------------
+fun refresh_callback() {
+    if (state.status != "play") {
+        return;
+    }
+
+    // Shutdown / Reboot / Suspend: skip white screen, smooth dark PS1 logo
+    if (mode == "shutdown" || mode == "reboot" || mode == "suspend" || mode == "resume") {
+        state.bg_is_dark = 1;
+        set_bg(0.0);
+        hide_sce_sprites();
+
+        if (state.tick <= T_SHUTDOWN_FADE) {
+            op = clamp(state.tick / T_SHUTDOWN_FADE, 0.0, 1.0);
+            ps_logo_sprite.SetOpacity(op);
+            ps_word_sprite.SetOpacity(op);
+
+            if (SHOW_LICENSE == 1) {
+                ps_lic_sprite.SetOpacity(op);
+            } else {
+                ps_lic_sprite.SetOpacity(0);
+            }
+
+            state.tick = state.tick + 1;
+        }
+
+        return;
+    }
+
+    // Updates / Upgrades: static dark PlayStation logo with progress bar
+    if (mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade" || mode == "system-reset") {
+        state.bg_is_dark = 1;
+        set_bg(0.0);
+        hide_sce_sprites();
+        hide_ps_sprites();
+        luks_logo_sprite.SetOpacity(1);
+        return;
+    }
+
+    // After unlocking LUKS password, hold cleanly on dark PS1 screen
+    if (state.after_prompt == 1) {
+        state.bg_is_dark = 1;
+        set_bg(0.0);
+        hide_sce_sprites();
+        ps_logo_sprite.SetOpacity(1);
+        ps_word_sprite.SetOpacity(1);
+
+        if (SHOW_LICENSE == 1) {
+            ps_lic_sprite.SetOpacity(1);
+        } else {
+            ps_lic_sprite.SetOpacity(0);
+        }
+
+        return;
+    }
+
+    // Standard boot sequence
+    t = state.tick;
+
+    // Phase 1: Black -> White fade
+    if (t <= P_WHITE_END) {
+        v = clamp(t / T_FADE_WHITE, 0.0, 1.0);
+        set_bg(v);
+
+        if (v < 0.5) {
+            state.bg_is_dark = 1;
+        } else {
+            state.bg_is_dark = 0;
+        }
+
+        hide_sce_sprites();
+        hide_ps_sprites();
+    }
+    // Phase 2: SCE Diamond morph
+    else if (t <= P_DIAMOND_END) {
+        state.bg_is_dark = 0;
+        set_bg(1.0);
+
+        progress = (t - P_WHITE_END) / T_DIAMOND;
+        frame_idx = Math.Int(progress * (DIAMOND_FRAMES - 1) + 0.5);
+        frame_idx = clamp(frame_idx, 0, DIAMOND_FRAMES - 1);
+
+        diamond_sprite.SetImage(diamond_img[frame_idx]);
+        diamond_sprite.SetOpacity(1);
+        sony_sprite.SetOpacity(0);
+        sce_sub_sprite.SetOpacity(0);
+    }
+    // Phase 3: SONY + COMPUTER ENTERTAINMENT fade-in
+    else if (t <= P_TEXT_IN_END) {
+        state.bg_is_dark = 0;
+        set_bg(1.0);
+
+        op = clamp((t - P_DIAMOND_END) / T_TEXT_IN, 0.0, 1.0);
+        diamond_sprite.SetImage(diamond_img[DIAMOND_FRAMES - 1]);
+        diamond_sprite.SetOpacity(1);
+        sony_sprite.SetOpacity(op);
+        sce_sub_sprite.SetOpacity(op);
+    }
+    // Phase 4: Hold white SCE screen
+    else if (t <= P_SCE_HOLD_END) {
+        state.bg_is_dark = 0;
+        set_bg(1.0);
+
+        diamond_sprite.SetOpacity(1);
+        sony_sprite.SetOpacity(1);
+        sce_sub_sprite.SetOpacity(1);
+    }
+    // Phase 5: White -> Black transition
+    else if (t <= P_FADE_BLACK_END) {
+        p = clamp((t - P_SCE_HOLD_END) / T_FADE_BLACK, 0.0, 1.0);
+        bg = 1.0 - p;
+        op = clamp(1.0 - p * 1.45, 0.0, 1.0);
+
+        set_bg(bg);
+
+        if (bg < 0.5) {
+            state.bg_is_dark = 1;
+        } else {
+            state.bg_is_dark = 0;
+        }
+
+        diamond_sprite.SetOpacity(op);
+        sony_sprite.SetOpacity(op);
+        sce_sub_sprite.SetOpacity(op);
+    }
+    // Phase 6: 3D PlayStation logo fade-in
+    else if (t <= P_PS_LOGO_END) {
+        state.bg_is_dark = 1;
+        set_bg(0.0);
+        hide_sce_sprites();
+
+        op = clamp((t - P_FADE_BLACK_END) / T_PS_LOGO_IN, 0.0, 1.0);
+        ps_logo_sprite.SetOpacity(op);
+        ps_word_sprite.SetOpacity(0);
+        ps_lic_sprite.SetOpacity(0);
+    }
+    // Phase 7: PlayStation wordmark + license fade-in
+    else if (t <= P_PS_TEXT_END) {
+        state.bg_is_dark = 1;
+        set_bg(0.0);
+        hide_sce_sprites();
+
+        op = clamp((t - P_PS_LOGO_END) / T_PS_TEXT_IN, 0.0, 1.0);
+        ps_logo_sprite.SetOpacity(1);
+        ps_word_sprite.SetOpacity(op);
+
+        if (SHOW_LICENSE == 1) {
+            ps_lic_sprite.SetOpacity(op);
+        } else {
+            ps_lic_sprite.SetOpacity(0);
+        }
+    }
+    // Phase 8: Hold final PlayStation frame (no loop)
+    else {
+        state.bg_is_dark = 1;
+        set_bg(0.0);
+        hide_sce_sprites();
+        ps_logo_sprite.SetOpacity(1);
+        ps_word_sprite.SetOpacity(1);
+
+        if (SHOW_LICENSE == 1) {
+            ps_lic_sprite.SetOpacity(1);
+        } else {
+            ps_lic_sprite.SetOpacity(0);
+        }
+
+        return;
+    }
+
+    state.tick = state.tick + 1;
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+// -------------------------- Boot Progress -----------------------------
+fun boot_progress_callback(duration, progress) {
+    if (mode != "updates" && mode != "system-upgrade" && mode != "firmware-upgrade" && mode != "system-reset") {
+        return;
+    }
+
+    p = clamp(progress, 0.0, 1.0);
+    pct = Math.Int(p * 100);
+    label = "Updating system... " + pct + "%";
+
+    msg_img = Image.Text(label, 0.88, 0.88, 0.88);
+    bar_bg_sprite.SetImage(msg_img);
+    bar_bg_sprite.SetX(screen.cx - msg_img.GetWidth() / 2);
+    bar_bg_sprite.SetY(bar_y);
+    bar_bg_sprite.SetOpacity(1);
+}
+
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+// ------------------------ Password Prompt (LUKS) ----------------------
+fun display_password_callback(prompt_text, bullet_count) {
+    state.status = "password";
+    state.bg_is_dark = 1;
+    state.after_prompt = 1;
+
+    set_bg(0.0);
+    hide_sce_sprites();
+    hide_ps_sprites();
+    message_sprite = null;
+    answer_sprite = null;
+
+    luks_logo_sprite.SetOpacity(1);
+
+    if (prompt_text == "" || prompt_text == null) {
+        label = "Enter disk passphrase";
+    } else {
+        label = prompt_text;
+    }
+
+    prompt_img = Image.Text(label, 0.92, 0.92, 0.92);
+    prompt_sprite = Sprite(prompt_img);
+    prompt_sprite.SetX(screen.cx - prompt_img.GetWidth() / 2);
+    prompt_sprite.SetY(screen.y + Math.Int(screen.h * 0.52));
+    prompt_sprite.SetZ(31);
+
+    // Clear previous bullets before redrawing (handles backspace cleanly)
+    bullets = null;
+
+    if (bullet_count > 0) {
+        bw = bullet_img.GetWidth();
+        step_x = bw + bullet_gap;
+        total_w = bullet_count * step_x - bullet_gap;
+        start_x = screen.cx - total_w / 2;
+        bullet_y = screen.y + Math.Int(screen.h * 0.58);
+
+        for (i = 0; i < bullet_count; i++) {
+            bullets[i] = Sprite(bullet_img);
+            bullets[i].SetX(start_x + i * step_x);
+            bullets[i].SetY(bullet_y);
+            bullets[i].SetZ(32);
+        }
+    }
+}
+
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+// -------------------------- Question Prompt ---------------------------
+fun display_question_callback(prompt_text, entry_text) {
+    state.status = "question";
+    state.bg_is_dark = 1;
+    state.after_prompt = 1;
+
+    set_bg(0.0);
+    hide_sce_sprites();
+    hide_ps_sprites();
+    bullets = null;
+
+    luks_logo_sprite.SetOpacity(1);
+
+    if (prompt_text == "" || prompt_text == null) {
+        label = "Input required";
+    } else {
+        label = prompt_text;
+    }
+
+    if (entry_text == "" || entry_text == null) {
+        shown_entry = "_";
+    } else {
+        shown_entry = entry_text;
+    }
+
+    prompt_img = Image.Text(label, 0.92, 0.92, 0.92);
+    prompt_sprite = Sprite(prompt_img);
+    prompt_sprite.SetX(screen.cx - prompt_img.GetWidth() / 2);
+    prompt_sprite.SetY(screen.y + Math.Int(screen.h * 0.52));
+    prompt_sprite.SetZ(31);
+
+    answer_img = Image.Text(shown_entry, 1.0, 1.0, 1.0);
+    answer_sprite = Sprite(answer_img);
+    answer_sprite.SetX(screen.cx - answer_img.GetWidth() / 2);
+    answer_sprite.SetY(screen.y + Math.Int(screen.h * 0.58));
+    answer_sprite.SetZ(31);
+}
+
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+
+// -------------------------- Normal Display ----------------------------
+fun display_normal_callback() {
+    hide_prompt_sprites();
+    message_sprite = null;
+    state.status = "play";
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+// ----------------------------- Messages -------------------------------
+fun message_callback(text) {
+    if (text == "" || text == null) {
+        message_sprite = null;
+        return;
+    }
+
+    if (state.bg_is_dark == 1) {
+        msg_img = Image.Text(text, 0.82, 0.82, 0.82);
+    } else {
+        msg_img = Image.Text(text, 0.18, 0.18, 0.18);
+    }
+
+    message_sprite = Sprite(msg_img);
+    message_sprite.SetX(screen.cx - msg_img.GetWidth() / 2);
+    message_sprite.SetY(screen.y + screen.h - msg_img.GetHeight() - 36);
+    message_sprite.SetZ(40);
+}
+
+Plymouth.SetMessageFunction(message_callback);
+
+// ------------------------------- Quit ---------------------------------
+fun quit_callback() {
+    hide_sce_sprites();
+    hide_ps_sprites();
+    hide_prompt_sprites();
+    message_sprite = null;
+}
+
+Plymouth.SetQuitFunction(quit_callback);
