@@ -1,6 +1,6 @@
 **English** · [Português (BR)](README.pt-BR.md)
 
-# ps1-plymouth-theme
+# PS1 Plymouth Theme
 
 A lightweight, high-resolution **PlayStation 1 (PSX) Classic** boot splash theme for **Plymouth**, built with a hybrid engine that combines **native 50 FPS background/opacity fades** with **compact cropped 1080p-native PNG sprites**.
 
